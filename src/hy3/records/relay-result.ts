@@ -1,7 +1,7 @@
 /**
  * F2 follows an F1 entry and stores one relay result. Its leading result fields
  * use the same positions as E2. It additionally carries a third backup time,
- * a touchpad value, and four consecutive reaction-time fields at [83:101].
+ * a touchpad value, and four consecutive reaction-time fields at [82:101].
  *
  * The layout and tenths-of-a-point representation were verified against Team
  * Manager result exports, including disqualified and exhibition swims.
@@ -129,8 +129,8 @@ export class RelayResultRecord extends HytekRecord {
     },
     {
       name: 'reactionTime1',
-      start: 84,
-      length: 4,
+      start: 83,
+      length: 5,
       type: FieldType.DECIMAL,
       requirement: FieldRequirement.OPTIONAL,
     },
@@ -155,6 +155,31 @@ export class RelayResultRecord extends HytekRecord {
       type: FieldType.DECIMAL,
       requirement: FieldRequirement.OPTIONAL,
     },
+    {
+      // Second DQ code, from the Secondary DQ Code dialog in Meet Manager.
+      name: 'dqReasonCode2',
+      start: 64,
+      length: 2,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // Swim date in Meet Manager result files.
+      name: 'swimDate',
+      start: 103,
+      length: 8,
+      type: FieldType.DATE,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // ID of the official who made the DQ call; '0' or blank for none.
+      name: 'dqOfficial',
+      start: 112,
+      length: 4,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+      justify: 'right',
+    },
     CHECKSUM_FIELD,
   ];
 
@@ -178,6 +203,9 @@ export class RelayResultRecord extends HytekRecord {
   reactionTime2?: number;
   reactionTime3?: number;
   reactionTime4?: number;
+  dqReasonCode2?: string;
+  swimDate?: Date;
+  dqOfficial?: string;
   checksum?: string;
 
   constructor(data?: Partial<RelayResultRecord>) {

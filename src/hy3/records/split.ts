@@ -1,7 +1,7 @@
 /**
- * G1 stores up to ten split values. Eleven-character slots begin at offset 2
+ * G1 stores up to eleven split values. Eleven-character slots begin at offset 2
  * and contain result type (1), split length (2), and time (8). Real records
- * may contain fewer than ten splits, so every slot is optional.
+ * may contain fewer than eleven splits, so every slot is optional.
  */
 import { SwimTime } from '../../core/swimtime';
 import { FieldRequirement, FieldType, type FieldDefinition } from '../fields';
@@ -9,7 +9,7 @@ import { ResultTypeCode } from '../codes';
 import { CHECKSUM_FIELD, HytekRecord } from './base';
 
 /** Number of split slots on a G1 line. */
-const SPLIT_SLOTS = 10;
+const SPLIT_SLOTS = 11;
 
 /** Width of one split slot: result type (1) + length (2) + time (8). */
 const SLOT_WIDTH = 11;
@@ -82,6 +82,9 @@ export class SplitRecord extends HytekRecord {
   splitResultType10?: ResultTypeCode;
   splitLength10?: number;
   splitTime10?: SwimTime;
+  splitResultType11?: ResultTypeCode;
+  splitLength11?: number;
+  splitTime11?: SwimTime;
   checksum?: string;
 
   constructor(data?: Partial<SplitRecord>) {

@@ -30,7 +30,9 @@ const content2: string = buildHy3(records); // computes each line's checksum
 `parseHy3` options: `{ checksum: 'warn' | 'error' | 'ignore' }` (default
 `'warn'` — mismatches become `checksum-mismatch` warnings; `'error'` throws
 `Hy3ParseError`; `'ignore'` skips verification). Unknown record types are
-collected as `unknown-record-type` warnings.
+collected as `unknown-record-type` warnings, and times that cannot be read (such
+as `99999.00` or `-137.97`, left by a timing system) as `invalid-time` warnings
+with the field empty.
 
 ## Record types
 
@@ -51,19 +53,28 @@ The A1 creation time is **right-justified** in its 8-character column
 
 ### Meet
 
-| ID  | Class            | Contents                                        |
-| --- | ---------------- | ----------------------------------------------- |
-| B1  | `MeetRecord`     | Meet name, facility, dates, elevation           |
-| B2  | `MeetTypeRecord` | Masters flag, meet type, course codes, meet fee |
+| ID  | Class            | Contents                                                                  |
+| --- | ---------------- | ------------------------------------------------------------------------- |
+| B1  | `MeetRecord`     | Meet name, facility, dates, elevation                                     |
+| B2  | `MeetTypeRecord` | ID format, meet type, class and style, course codes, fee, sanction number |
 
 ### Team
 
-| ID  | Class               | Contents                                         |
-| --- | ------------------- | ------------------------------------------------ |
-| C1  | `TeamRecord`        | Team code, names, LSC, coach names, team type    |
-| C2  | `TeamAddressRecord` | Team mailing address, registration (USS/BCSS/…)  |
-| C3  | `TeamContactRecord` | Team phone/fax/email                             |
-| C6  | `TeamStaffRecord`   | One coach/staff member per record: name and role |
+| ID  | Class                       | Contents                                         |
+| --- | --------------------------- | ------------------------------------------------ |
+| C1  | `TeamRecord`                | Team code, names, LSC, coach names, team type    |
+| C2  | `TeamAddressRecord`         | Team mailing address, registration (USS/BCSS/…)  |
+| C3  | `TeamContactRecord`         | Team phone/fax/email                             |
+| C4  | `TeamCoachesRecord`         | Third to sixth coach (Team Manager)              |
+| C6  | `TeamStaffRecord`           | One coach/staff member per record: name and role |
+| C7  | `CoachCertificationsRecord` | One coach's certifications (Meet Manager)        |
+| C8  | `TeamAlternateNameRecord`   | Alternate team name (Meet Manager)               |
+
+In Meet Manager files the B2 columns at 0-based [94:95] (`masters`) say how the
+meet is divided (`01` standard, `02`–`04` by event, team or entry, `05` flighted,
+`06` by time standard), and [96:97] (`meetType`) hold the class in
+`MeetClassCode`, where `06` is masters. Column [99] is the meet style (`1`
+standard, `2` two-team dual, `3` double dual), so the fee starts at [100].
 
 ### Swimmer
 
@@ -99,10 +110,19 @@ E2/F2 follow their E1/F1 entry record for each swum round. The `round`
 column uses `RoundCode` (`P` prelims, `F` finals, `S` semifinals, `T` time
 trials). What older references describe as a 3-character "time code" is two
 fields: a 1-character **result status** at 0-based [12] (`ResultStatusCode`:
-`Q` DQ, `R` no start/show, `S` scratch, `F` false start, blank normal)
+`Q` DQ, `R` no start/show, `S` scratch, `F` false start, `D` did not finish,
+blank normal)
 followed by a 2-character **DQ reason code** at [13:14] (e.g. `Q3H` on a
 real DQ; the matching H1 record spells out reason `3H`). F2 additionally
 carries an `X` at 0-based [15] on exhibition swims (`exhibitionFlag`).
+
+The swim date (`swimDate`) is at [87:94] of E2 and [102:109] of F2 in Meet Manager
+result files. A second DQ code is at [63:64] of both.
+
+**Event numbers** take four columns, [38:41]. Meet Manager results put the letter
+of a split event in the last one (` 12B`), and merge files right-align the number
+over all four (`  12`). `fullEventNumber` on E1 and F1 joins them; `eventNumber`
+is the first three columns only.
 
 **Times are raw seconds.** Hy-Tek writes every HY3 time as seconds with two
 decimals, never minute-formatted: `'138.08'` means 2:18.08 (`SwimTime`
@@ -117,10 +137,11 @@ two-decimal number at [60:67] (`'4.00'`)
 
 ### Splits and disqualifications
 
-| ID  | Class                 | Contents                           |
-| --- | --------------------- | ---------------------------------- |
-| G1  | `SplitRecord`         | Split times                        |
-| H1  | `DqDescriptionRecord` | DQ reason code and its description |
+| ID  | Class                       | Contents                                 |
+| --- | --------------------------- | ---------------------------------------- |
+| G1  | `SplitRecord`               | Split times                              |
+| H1  | `DqDescriptionRecord`       | DQ reason code and its description       |
+| H2  | `SecondDqDescriptionRecord` | A relay's second DQ code and description |
 
 An H1 follows a disqualified E2/F2 result: the 2-character DQ reason code
 at 0-based [2:3] (repeating the result's code at [13:14]) and the

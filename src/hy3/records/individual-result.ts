@@ -3,7 +3,8 @@
  * are round [2], time [3:10], course [11], status [12], DQ reason [13:14],
  * heat [20:22], lane [23:25], heat placing [26:28], and overall placing
  * [29:32]. Timing-system values occupy [36:59] and [65:81], points are at
- * [60:62], reaction time at [83:86], and event date at [102:109].
+ * [60:62], reaction time at [82:86], and the date at [87:94] in Meet Manager files or
+ * [102:109] in Team Manager files.
  *
  * Published community descriptions differ by one character for several
  * right-aligned numeric values. The contiguous ranges used here were verified
@@ -132,8 +133,8 @@ export class IndividualResultRecord extends HytekRecord {
     },
     {
       name: 'reactionTime',
-      start: 84,
-      length: 4,
+      start: 83,
+      length: 5,
       type: FieldType.DECIMAL,
       requirement: FieldRequirement.OPTIONAL,
     },
@@ -142,6 +143,39 @@ export class IndividualResultRecord extends HytekRecord {
       start: 103,
       length: 8,
       type: FieldType.DATE,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // Second DQ code, from the Secondary DQ Code dialog in Meet Manager.
+      name: 'dqReasonCode2',
+      start: 64,
+      length: 2,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // Swim date in Meet Manager result files.
+      name: 'swimDate',
+      start: 88,
+      length: 8,
+      type: FieldType.DATE,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // ID of the official who made the DQ call; '0' or blank for none.
+      name: 'dqOfficial',
+      start: 97,
+      length: 4,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+      justify: 'right',
+    },
+    {
+      // 'X' on an exhibition swim, as in F2.
+      name: 'exhibitionFlag',
+      start: 16,
+      length: 1,
+      type: FieldType.ALPHA,
       requirement: FieldRequirement.OPTIONAL,
     },
     CHECKSUM_FIELD,
@@ -164,6 +198,10 @@ export class IndividualResultRecord extends HytekRecord {
   touchpadTime2?: SwimTime;
   reactionTime?: number;
   dayOfEvent?: Date;
+  dqReasonCode2?: string;
+  swimDate?: Date;
+  dqOfficial?: string;
+  exhibitionFlag?: string;
   checksum?: string;
 
   constructor(data?: Partial<IndividualResultRecord>) {
