@@ -48,18 +48,24 @@ athlete data while retaining both individual and relay coverage.
 
 ## Header record (120 bytes)
 
-| Offset | Length | Field              | Notes                                                          |
-| -----: | -----: | ------------------ | -------------------------------------------------------------- |
-|      0 |      3 | magic              | Always ASCII `REC`.                                            |
-|      3 |      1 | space              | ASCII space (0x20).                                            |
-|      4 |      3 | record count       | Right-aligned ASCII integer, **includes** the header.          |
-|      7 |      6 | generation date    | `MMDDYY` (e.g. `091923` = 19 Sep 2023).                        |
-|     13 |      1 | space              | ASCII space.                                                   |
-|     14 |      1 | course code        | `L` = LCM, `S` = SCM, `Y` = SCY.                               |
-|     15 |      4 | season tag         | 4-char season code (sample: `2020`).                           |
-|     19 |     18 | record set name    | Space-padded Windows-1252 text (sample: `Canadian Age Group`). |
-|     37 |     13 | software signature | Space-padded ASCII (sample: `WIN-TM028.0Fd`).                  |
-|     50 |     70 | trailing pad       | All ASCII spaces (0x20).                                       |
+| Offset | Length | Field              | Notes                                                                                      |
+| -----: | -----: | ------------------ | ------------------------------------------------------------------------------------------ |
+|      0 |      3 | magic              | Always ASCII `REC`.                                                                        |
+|      3 |      1 | space              | ASCII space (0x20).                                                                        |
+|      4 |      3 | record count       | Right-aligned ASCII integer, **includes** the header.                                      |
+|      7 |      6 | generation date    | `MMDDYY` (e.g. `091923` = 19 Sep 2023).                                                    |
+|     13 |      1 | space              | ASCII space.                                                                               |
+|     14 |      1 | course code        | `L` = LCM, `S` = SCM, `Y` = SCY.                                                           |
+|     15 |      4 | season tag         | 4-char season code (sample: `2020`).                                                       |
+|     19 |     18 | record set name    | Space-padded Windows-1252 text (sample: `Canadian Age Group`). See below for Meet Manager. |
+|     37 |     13 | software signature | Space-padded ASCII (sample: `WIN-TM028.0Fd`).                                              |
+|     50 |     70 | trailing pad       | ASCII spaces (0x20) as a rule; preserved as bytes.                                         |
+
+Meet Manager uses the last two bytes of the name field (offsets 35–36) for the
+century of the generation date (`19` or `20`), which leaves 16 characters for the
+name. When they hold a century and the software signature does not start with
+`WIN-TM`, the parser returns them as `generationCentury` and the rest as
+`setName`.
 
 When **building** a new file, if `setName` is empty the implementation sets it
 from `courseCode`: `Rec_LC` / `Rec_SC` / `Rec_SCY` for `L` / `S` / `Y`,
@@ -69,19 +75,19 @@ matching Meet Manager's defaults.
 
 Individual and relay rows share the same outer frame.
 
-| Offset | Length | Field          | Notes                                                          |
-| -----: | -----: | -------------- | -------------------------------------------------------------- |
-|      0 |      6 | event code     | Six ASCII chars, left-aligned, space-padded (see Event codes). |
-|      6 |      4 | age band       | `1112`, `1314`, `1517`, or four spaces for **Senior/Open**.    |
-|     10 |      1 | type flag      | `I` = individual, `R` = relay.                                 |
-|     11 |     80 | record holder  | See Holder field below.                                        |
-|     91 |      6 | record date    | `MMDDYY`.                                                      |
-|     97 |      4 | time bytes     | Hy-Tek modified float, little-endian. See Time encoding.       |
-|    101 |      2 | lsc code       | The LSC (Province) code. Default is blanks.                    |
-|    103 |      5 | club code      | Five ASCII Hy-Tek club characters (space-padded).              |
-|    108 |      1 | time type      | `A` = actual, `R` = relay lead off, `S` = split.               |
-|    109 |      2 | record century | Two ASCII chars (`20` years ≥ 2000, `19` years < 2000).        |
-|    111 |      9 | trailing pad   | Nine ASCII spaces in known-good files; preserved as bytes.     |
+| Offset | Length | Field          | Notes                                                             |
+| -----: | -----: | -------------- | ----------------------------------------------------------------- |
+|      0 |      6 | event code     | Six ASCII chars, left-aligned, space-padded (see Event codes).    |
+|      6 |      4 | age band       | `1112`, `1314`, `1517`, or four spaces for **Senior/Open**.       |
+|     10 |      1 | type flag      | `I` = individual, `R` = relay.                                    |
+|     11 |     80 | record holder  | See Holder field below.                                           |
+|     91 |      6 | record date    | `MMDDYY`; blank in placeholder rows (`recordDate` is `null`).     |
+|     97 |      4 | time bytes     | Hy-Tek modified float, little-endian. See Time encoding.          |
+|    101 |      2 | lsc code       | The LSC (Province) code. Default is blanks.                       |
+|    103 |      5 | club code      | Five ASCII Hy-Tek club characters (space-padded).                 |
+|    108 |      1 | time type      | `A` = actual, `R` = relay lead off, `S` = split.                  |
+|    109 |      2 | record century | Two ASCII chars (`20` years ≥ 2000, `19` years < 2000), or blank. |
+|    111 |      9 | trailing pad   | Nine ASCII spaces in known-good files; preserved as bytes.        |
 
 ### Holder field (offsets 11–90 within the 120-byte frame, 80 bytes)
 
@@ -121,7 +127,7 @@ six-character field.
 | `15400 ` | Men 4×100m medley relay (400m total)      |
 | `21800 ` | Women 4×200m freestyle relay (800m total) |
 
-- Position 0: `1` = men/boys, `2` = women/girls.
+- Position 0: `1` = men/boys, `2` = women/girls, `0` = mixed.
 - Position 1: stroke / relay family (`1` = free, `2` back, …, `5` IM or medley relay).
 - Positions 2–5: total distance in meters (`50`, `100`, …).
 
@@ -144,11 +150,12 @@ spaces) rather than normalizing to a fixed set.
 
 ASCII digits.
 
-- Header generation date uses `MMDDYY` and resolves `YY` into the **current
-  century** (`currentCentury * 100 + YY`).
+- Header generation date uses `MMDDYY` with `generationCentury` when the file has
+  one. Otherwise `YY` resolves into the **current century**, or the previous one
+  when that would be more than a year ahead.
 - Data record date (offset 91) pairs with record century (offset 109):
   `fullYear = Number(recordCentury) * 100 + Number(YY)`.
-  No 70-year pivot is applied for data-record dates.
+  When the century is blank, the rule for the header date applies.
 
 ## Time encoding (4 bytes, little-endian)
 
@@ -170,6 +177,8 @@ stored in the **high byte** with an offset of **+2** relative to IEEE-754.
 3. `realExp = (modExp - 2) & 0xFF`.
 4. `ieeeBits = (realExp << 23) | significand` (32-bit LE).
 5. Reinterpret `ieeeBits` as IEEE-754 `float32` LE → seconds.
+
+Four spaces, or a zero in the high byte, mean no time and read as `0`.
 
 **Encode** (given non-negative seconds as `float32`):
 

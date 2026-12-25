@@ -15,7 +15,8 @@ export function formatMmddyy(d: CalendarDate): string {
 
 /**
  * Parse a 6-digit MMDDYY date. The century is not stored in this
- * representation; the current century is assumed.
+ * representation; the current century is assumed, or the previous one when
+ * that would put the date more than a year ahead.
  */
 export function parseMmddyy(text: string): CalendarDate {
   if (text.length !== 6 || !/^\d{6}$/.test(text)) {
@@ -24,8 +25,9 @@ export function parseMmddyy(text: string): CalendarDate {
   const mm = Number(text.slice(0, 2));
   const dd = Number(text.slice(2, 4));
   const yy = Number(text.slice(4, 6));
-  const currentCentury = Math.floor(new Date().getUTCFullYear() / 100);
-  const year = currentCentury * 100 + yy;
+  const currentYear = new Date().getUTCFullYear();
+  let year = Math.floor(currentYear / 100) * 100 + yy;
+  if (year > currentYear + 1) year -= 100;
   return { year, month: mm, day: dd };
 }
 

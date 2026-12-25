@@ -26,6 +26,14 @@ export const HEADER_FIELDS = [
   { name: 'trailingPad', offset: 50, length: 70 },
 ] as const satisfies readonly LayoutField[];
 
+/**
+ * Meet Manager keeps the set name to 16 characters and stores the century of
+ * the generation date in the last two bytes of the 18-byte name field. Team
+ * Manager uses the field for the name only.
+ */
+export const SET_NAME_CENTURY = { nameLength: 16, centuryLength: 2 } as const;
+export const TEAM_MANAGER_SIGNATURE = 'WIN-TM';
+
 export const DATA_FIELDS = [
   { name: 'eventCode', offset: 0, length: 6 },
   { name: 'ageBand', offset: 6, length: 4 },

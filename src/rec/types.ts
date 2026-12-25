@@ -7,11 +7,15 @@ export type RecCourseCode = 'L' | 'S' | 'Y';
 export interface RecHeader {
   recordCount: number;
   generationDate: CalendarDate;
+  /** Century of `generationDate` ('19' or '20') when the file stores it. */
+  generationCentury?: string;
   /** Single ASCII course letter from file; typically L / S / Y. */
   courseCode: string;
   seasonTag: string;
   setName: string;
   softwareSignature: string;
+  /** The 70 bytes after the signature, kept for byte-identical round-trip. */
+  trailingPad?: Uint8Array;
 }
 
 export interface RecIndividualRecord {
@@ -19,7 +23,8 @@ export interface RecIndividualRecord {
   eventCode: string;
   ageBand: string;
   seconds: number;
-  recordDate: CalendarDate;
+  /** Null when the file has no date, as in placeholder rows without a time. */
+  recordDate: CalendarDate | null;
   lscCode: string;
   clubCode: string;
   /** If set when building, written verbatim for byte-identical round-trip. */
@@ -41,7 +46,8 @@ export interface RecRelayRecord {
   eventCode: string;
   ageBand: string;
   seconds: number;
-  recordDate: CalendarDate;
+  /** Null when the file has no date, as in placeholder rows without a time. */
+  recordDate: CalendarDate | null;
   lscCode: string;
   clubCode: string;
   rawTimeBytes?: Uint8Array;

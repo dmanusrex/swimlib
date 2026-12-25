@@ -18,6 +18,14 @@ describe('MMDDYY dates', () => {
     expect(d.year % 100).toBe(23);
   });
 
+  it('uses the previous century for years that are still ahead', () => {
+    const thisYear = new Date().getUTCFullYear();
+    const text = (year: number): string => `0101${String(year % 100).padStart(2, '0')}`;
+    expect(parseMmddyy(text(thisYear)).year).toBe(thisYear);
+    expect(parseMmddyy(text(thisYear + 1)).year).toBe(thisYear + 1);
+    expect(parseMmddyy(text(thisYear + 2)).year).toBe(thisYear + 2 - 100);
+  });
+
   it('round-trips with an explicit century', () => {
     const d = parseMmddyyWithCentury('072499', '19');
     expect(d).toEqual({ year: 1999, month: 7, day: 24 });
