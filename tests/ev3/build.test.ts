@@ -62,6 +62,53 @@ describe('EV3 writer', () => {
     expect(digit.charAt(4)).toBe(withoutDigit.charAt(2));
   });
 
+  describe('with files laid out as Meet Manager writes them', () => {
+    const fields = (
+      "Riverside Winter Open;Riverside Aquatic Center;01/16/2027;01/17/2027;01/16/2027;YO;0;5;0;Created by Hy-Tek's MEET MANAGER;" +
+      'Riverside Swim Club;8.0Gh;12/24/2026;3;RV-27-01;520;09/01/2026;8;0;6;2;1;A;01/08/2027;1 Pool Lane;;Riverside;NE;00000;USA;NE;N;N;12/01/2026'
+    ).split(';');
+    const events = [
+      '1;1A;F;1;I;G;11;12;100;A;0;;;N;6.5;;1:24.50;;1:22.00;;1:15.00;1;1;1;09:00AM;Y;4;3;1;0*>',
+      '1;1B;F;1;I;B;11;12;100;A;0;;;N;6.5;;1:24.50;;1:22.00;;1:15.00;1;1;1;09:00AM;Y;4;3;1;0*>',
+      '2;2;P;2;I;W;13;109;200;E;0;;;T;6.5;;2:48.00;;2:44.00;;2:30.00;1;2;1;09:00AM;Y;4;3;1;0*>',
+      '3;3;F;1;R;X;0;109;200;E;0;;;N;12;;;;;;;2;1;2;09:00AM;Y;4;3;1;4*>',
+    ];
+    const file = (headerFields: number): string => {
+      const line = fields.slice(0, headerFields - 1).join(';');
+      return [`${line};${calculateEv3Checksum(line)}*>`, ...events, ''].join('\r\n');
+    };
+
+    it.each([24, 32, 33, 35])('round-trips a %i-field header byte for byte', (count) => {
+      const parsed = parseEv3(file(count));
+      expect(parsed.warnings).toEqual([]);
+      expect(buildEv3(parsed)).toBe(file(count));
+    });
+
+    it('leaves fields an older header does not have empty', () => {
+      const { header } = parseEv3(file(24));
+      expect(header.class).toBe('A');
+      expect(header.entry_deadline).toBe('');
+      expect(header.check_digit).toMatch(/^\d{4}v\*>$/);
+    });
+
+    it('keeps the stored sex code beside the normalized one', () => {
+      const parsed = parseEv3(file(35));
+      expect(parsed.events.map((e) => e.gender)).toEqual(['F', 'M', 'F', 'X']);
+      expect(parsed.events.map((e) => e.gender_code)).toEqual(['G', 'B', 'W', 'X']);
+    });
+
+    it('writes a changed gender', () => {
+      const parsed = parseEv3(file(35));
+      parsed.events[0]!.gender = 'M';
+      expect(buildEv3(parsed).split('\r\n')[1]).toMatch(/^1;1A;F;1;I;M;/);
+    });
+
+    it('does not leave the line marker in the last event field', () => {
+      const parsed = parseEv3(file(35));
+      expect(parsed.events.map((e) => e.relay_team_members)).toEqual(['0', '0', '0', '4']);
+    });
+  });
+
   it('rejects headers too short to checksum', () => {
     const parsed = parseEv3(sample);
     const tiny = {

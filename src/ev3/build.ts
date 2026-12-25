@@ -11,10 +11,16 @@ import { SwimLibBuildError } from '../core/errors';
 import { calculateEv3Checksum } from './checksum';
 import { EVENT_FIELD_NAMES, HEADER_FIELD_NAMES } from './fields';
 import type { Ev3Event, Ev3Header } from './types';
+import { normalizeGender } from './utils';
 
 export class Ev3BuildError extends SwimLibBuildError {}
 
 const LINE_SEP = '\r\n';
+
+/** Marker Hy-Tek puts at the end of each line; written when the source had it. */
+function lineEnd(header: Ev3Header): string {
+  return /\*>\s*$/.test(header.check_digit) ? '*>' : '';
+}
 
 /** Time fields where '0.00' means "no time" and is written as empty. */
 const TIME_FIELDS = new Set(['lcm_dqt', 'lcm_qt', 'scm_dqt', 'scm_qt', 'scy_dqt', 'scy_qt']);
@@ -45,7 +51,12 @@ function fieldValue(source: Record<string, string | number | undefined>, name: s
 /** Serialize the header line, computing the trailing check digit. */
 export function buildHeaderLine(header: Ev3Header, options: Ev3BuildOptions = {}): string {
   const source = header as unknown as Record<string, string | number | undefined>;
-  const fields = HEADER_FIELDS_WITHOUT_CHECKSUM.map((name) => fieldValue(source, name));
+  const count = header.field_count ?? HEADER_FIELD_NAMES.length;
+  if (!Number.isInteger(count) || count < 2 || count > HEADER_FIELD_NAMES.length) {
+    throw new Ev3BuildError(`field_count must be 2..${HEADER_FIELD_NAMES.length}, got ${count}`);
+  }
+  const names = HEADER_FIELDS_WITHOUT_CHECKSUM.slice(0, count - 1);
+  const fields = names.map((name) => fieldValue(source, name));
   const lineWithoutChecksum = fields.join(';');
 
   if (options.preserveCheckDigit) {
@@ -58,7 +69,7 @@ export function buildHeaderLine(header: Ev3Header, options: Ev3BuildOptions = {}
       `header line is ${lineWithoutChecksum.length} characters; the EV3 checksum requires at least 128`,
     );
   }
-  return `${lineWithoutChecksum};${checksum}`;
+  return `${lineWithoutChecksum};${checksum}${lineEnd(header)}`;
 }
 
 /** Serialize one event record line. */
@@ -66,6 +77,9 @@ export function buildEventLine(event: Ev3Event): string {
   const source = event as unknown as Record<string, string | number | undefined>;
   const fields = EVENT_FIELD_NAMES.map((name) => {
     const text = fieldValue(source, name);
+    if (name === 'gender' && normalizeGender(event.gender_code ?? '') === text) {
+      return fieldValue(source, 'gender_code');
+    }
     // Hy-Tek writes no-time qualifying fields as empty; the parser
     // normalizes empty to '0.00', so reverse that here.
     if (TIME_FIELDS.has(name) && text === '0.00') return '';
@@ -84,7 +98,7 @@ export function buildEv3(
 ): string {
   const lines = [buildHeaderLine(data.header, options)];
   for (const event of data.events) {
-    lines.push(buildEventLine(event));
+    lines.push(buildEventLine(event) + lineEnd(data.header));
   }
   return lines.join(LINE_SEP) + LINE_SEP;
 }

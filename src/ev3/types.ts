@@ -34,6 +34,7 @@ export type Ev3StrokeCode = (typeof Ev3StrokeCode)[keyof typeof Ev3StrokeCode];
 export const Ev3Gender = {
   MALE: 'M',
   FEMALE: 'F',
+  MIXED: 'X',
 } as const;
 export type Ev3Gender = (typeof Ev3Gender)[keyof typeof Ev3Gender];
 
@@ -48,6 +49,9 @@ export type Ev3EventCategory = (typeof Ev3EventCategory)[keyof typeof Ev3EventCa
 export const Ev3EventType = {
   STANDARD: 'N',
   DISABILITY: 'D',
+  TIME_TRIAL: 'T',
+  SWIM_OFF: 'S',
+  OPEN_WATER: 'O',
 } as const;
 export type Ev3EventType = (typeof Ev3EventType)[keyof typeof Ev3EventType];
 
@@ -59,7 +63,12 @@ export const Ev3PrelimsFinalsCode = {
 } as const;
 export type Ev3PrelimsFinalsCode = (typeof Ev3PrelimsFinalsCode)[keyof typeof Ev3PrelimsFinalsCode];
 
-/** Seeding type codes. */
+/**
+ * Seeding type codes.
+ *
+ * @deprecated The header field these were meant for holds the course setting;
+ * see {@link Ev3Header.seeding_type}.
+ */
 export const Ev3SeedingType = {
   ALPHA: 'A',
   CIRCLE: 'C',
@@ -101,7 +110,13 @@ export interface Ev3Event {
   prelims_finals: string;
   rounds: string;
   ind_or_relay: string;
+  /** Normalized to M or F; X for a mixed event. */
   gender: string;
+  /**
+   * Sex code as stored: (B)oys, (G)irls, (M)en, (W)omen or X. Written in place
+   * of `gender` when building, unless `gender` was changed to disagree with it.
+   */
+  gender_code?: string;
   min_age: number;
   max_age: number;
   distance: string;
@@ -151,6 +166,12 @@ export interface Ev3Header {
   meet_start_date: string;
   meet_end_date: string;
   age_up_date: string;
+  /**
+   * Course setting, despite the name: L, S or Y alone for the meet course, the
+   * course and O when only that course is accepted (`YO`, or `O` alone in one
+   * file), or a three-letter course order when the file holds cuts for every
+   * course (`YLS`).
+   */
   seeding_type: string;
   team_surcharge: string;
   athlete_surcharge: string;
@@ -167,7 +188,7 @@ export interface Ev3Header {
   max_total_entries: string;
   max_individual_entries: string;
   max_relay_entries: string;
-  /** 1=USA, 2=NewZealand, 3=SouthAfrica, 4=Australian, 5=British, 6=Other, 7=Canada, 8=USMasters. */
+  /** 1=USA, 2=NewZealand, 3=SouthAfrica, 4=Australian, 5=British, 6=Other, 7=Canada (BCSSA), 8=USMasters. */
   id_format: string;
   /** (A)gegroup, (O)pen, (H)ighSchool, (C)ollege, (Y)MCA, (M)asters, (D)isabled. */
   class: string;
@@ -184,8 +205,13 @@ export interface Ev3Header {
   /** Hy-Tek MM > Seeding Preferences > Basic > last checkbox under course order. */
   use_min_conforming_course_time_if_qt_non_conforming: string;
   entry_open_date: string;
-  /** Stored checksum over the rest of the header line. */
+  /** Stored checksum over the rest of the header line, with any `*>` after it. */
   check_digit: string;
+  /**
+   * Fields on the header line, set when a file has fewer than 35. Meet Manager
+   * versions before 5.0 wrote 24, 32 or 33.
+   */
+  field_count?: number;
 }
 
 /**
