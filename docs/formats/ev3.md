@@ -4,12 +4,13 @@ EV3 files are semicolon-delimited text files exported by Hy-Tek Meet Manager
 describing a meet's event program:
 
 - **Header line**: meet and pool information — 35 fields, the last of which is
-  a check digit computed over the rest of the line.
+  a check digit computed over the rest of the line. Older versions wrote fewer
+  (see [Header versions](#header-versions)).
 - **Event lines**: one per event — 30 fields with age groups, qualifying
   times, and session details.
 
 There is no quoting in the format; fields may not contain `;` or line breaks.
-Lines end with CRLF (including a trailing CRLF after the last line).
+Hy-Tek ends each line with `*>`, then CRLF (including after the last line).
 
 ## API
 
@@ -25,6 +26,8 @@ const content2: string = buildEv3({ header, events }); // computes the check dig
 - `buildEv3` computes a fresh check digit by default;
   `buildEv3(data, { preserveCheckDigit: true })` writes `header.check_digit`
   verbatim (useful for byte-identical round-trips of existing files).
+- The `*>` that closes a line is removed from event fields. It stays in
+  `header.check_digit`, and `buildEv3` closes every line with it when it is there.
 - The computed `*_cs` centisecond fields on events are output-only and never
   serialized.
 - Qualifying-time fields normalized to `'0.00'` by the parser are written back
@@ -42,6 +45,25 @@ const content2: string = buildEv3({ header, events }); // computes the check dig
 `pool_postal_code`, `pool_country`, `host_LSC`, `exclude_notimes`,
 `use_min_conforming_course_time_if_qt_non_conforming`, `entry_open_date`,
 `check_digit`.
+
+`seeding_type` holds the course setting, not a seeding method: `L`, `S` or `Y`
+for the meet course, that letter and `O` when only that course is accepted
+(`YO`; one 8.0Gf file has `O` alone), or three letters when the file holds cuts for every course (`YLS`).
+
+### Header versions
+
+Fields were added over time, always just before the check digit.
+
+| Meet Manager  | Fields | Last field before the check digit |
+| ------------- | ------ | --------------------------------- |
+| 3.0 (early)   | 24     | `class`                           |
+| 3.0 (later)   | 32     | `host_LSC`                        |
+| 4.0           | 33     | `exclude_notimes`                 |
+| 5.0 and later | 35     | `entry_open_date`                 |
+
+The parser takes the check digit from the end of the line, leaves missing fields
+empty, and records the count in `field_count` so the builder writes the same
+layout back.
 
 ## Event fields (30, in file order)
 
@@ -86,11 +108,12 @@ that suffix before comparing. Exposed as `calculateEv3Checksum`.
 | `Ev3CourseCode`        | `1` LCM, `2` SCM, `3` SCY (used by `session_course`)                                          |
 | `Ev3EventCategory`     | `I` individual, `R` relay                                                                     |
 | `Ev3PrelimsFinalsCode` | `F` finals only, `P` prelims+finals, `T` timed finals                                         |
-| `Ev3SeedingType`       | `A` alpha, `C` circle, `O` composite, `E` event entry, `T` time                               |
+| `Ev3EventType`         | `N` standard, `D` disability, `T` time trial, `S` swim-off, `O` open water                    |
 | `Ev3MeetClass`         | `A` age group, `O` open, `H` high school, `C` college, `Y` YMCA, `M` masters, `D` disabled    |
-| `Ev3IdFormat`          | `1` USA … `7` Canada, `8` US Masters                                                          |
+| `Ev3IdFormat`          | `1` USA … `7` Canada (BCSSA), `8` US Masters                                                  |
 
-Gender codes are normalized on parse: `M`/`B` → `M`, `F`/`W`/`G` → `F`.
+Gender codes are normalized on parse: `M`/`B` → `M`, `F`/`W`/`G` → `F`; `X` is
+mixed. The stored code stays in `gender_code` and is what the builder writes.
 `decodeStroke(stroke, indOrRelay?)` converts stroke codes to display names,
 deriving relay names when the `'R'` flag is passed
 (`decodeStroke('E', 'R')` → `'Medley Relay'`).

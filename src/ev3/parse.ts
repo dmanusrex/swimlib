@@ -2,9 +2,9 @@
  * EV3 event-file parser.
  *
  * The EV3 format is a semicolon-delimited text file: the first line is the
- * meet header (35 fields, ending in a check digit) and each subsequent line
- * is an event record (30 fields). There is no quoting in the format, so a
- * plain split is sufficient.
+ * meet header (35 fields, fewer in older versions, ending in a check digit)
+ * and each subsequent line is an event record (30 fields). There is no quoting
+ * in the format, so a plain split is sufficient.
  */
 
 import { SwimLibParseError, type SwimLibWarning } from '../core/errors';
@@ -22,7 +22,11 @@ export interface Ev3File {
   warnings: SwimLibWarning[];
 }
 
-function parseEventRow(row: string[]): Ev3Event {
+/** Hy-Tek ends every line with this marker. */
+const LINE_END = /\*>\s*$/;
+
+function parseEventRow(line: string): Ev3Event {
+  const row = line.replace(LINE_END, '').split(';');
   const event: Record<string, string | number> = {};
 
   EVENT_FIELD_NAMES.forEach((fieldName, index) => {
@@ -32,6 +36,7 @@ function parseEventRow(row: string[]): Ev3Event {
   event.min_age = parseIntWithDefault(event.min_age as string);
   event.max_age = parseIntWithDefault(event.max_age as string);
 
+  event.gender_code = event.gender!;
   event.gender = normalizeGender(event.gender as string);
 
   // Empty times normalize to '0.00'
@@ -53,10 +58,16 @@ function parseEventRow(row: string[]): Ev3Event {
 }
 
 function parseHeaderRow(row: string[]): Ev3Header {
-  const header: Record<string, string> = {};
+  const header: Record<string, string | number> = {};
+  // Newer versions add fields just before the check digit, so in a shorter
+  // header the last field present is still the check digit.
+  const last = HEADER_FIELD_NAMES.length - 1;
+  const checkDigitIndex = Math.min(row.length - 1, last);
   HEADER_FIELD_NAMES.forEach((fieldName, index) => {
-    header[fieldName] = cleanField(row[index]);
+    if (index === last) header[fieldName] = cleanField(row[checkDigitIndex]);
+    else header[fieldName] = index < checkDigitIndex ? cleanField(row[index]) : '';
   });
+  if (row.length < HEADER_FIELD_NAMES.length) header.field_count = row.length;
   return header as unknown as Ev3Header;
 }
 
@@ -84,7 +95,7 @@ export function parseEv3(input: string | Uint8Array): Ev3File {
     lastSeparatorIndex >= 0 ? rawHeaderLine.substring(0, lastSeparatorIndex) : rawHeaderLine;
   const calculatedChecksum = calculateEv3Checksum(headerLineWithoutChecksum);
   // Some files terminate the check digit with '*>'.
-  const storedChecksum = header.check_digit.replace(/\*>\s*$/, '');
+  const storedChecksum = header.check_digit.replace(LINE_END, '');
 
   if (calculatedChecksum === '') {
     warnings.push({
@@ -102,7 +113,7 @@ export function parseEv3(input: string | Uint8Array): Ev3File {
 
   const events: Ev3Event[] = [];
   for (let i = 1; i < lines.length; i++) {
-    events.push(parseEventRow(lines[i]!.split(';')));
+    events.push(parseEventRow(lines[i]!));
   }
 
   return { header, events, warnings };
