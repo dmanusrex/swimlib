@@ -140,6 +140,14 @@ export abstract class SdifRecord implements SdifModel {
   /** Truncation warnings collected during the most recent toRecord(). */
   private truncationWarnings: FieldError[] = [];
 
+  /** Values skipped by fromRecord() because they could not be read. */
+  private parseWarnings: FieldError[] = [];
+
+  /** Values skipped while reading the line, empty for a record built in code. */
+  getParseWarnings(): readonly FieldError[] {
+    return this.parseWarnings;
+  }
+
   /** Field definitions (public read-only view, e.g. for field-map tests). */
   getFieldDefinitions(): readonly FieldDefinition[] {
     return this.fields;
@@ -264,10 +272,22 @@ export abstract class SdifRecord implements SdifModel {
 
     for (const field of instance.fields) {
       const value = record.substring(field.start - 1, field.start - 1 + field.length);
-      (instance as unknown as Record<string, unknown>)[field.name] = instance.parseFieldValue(
-        value,
-        field,
-      );
+      let parsed: unknown;
+      try {
+        parsed = instance.parseFieldValue(value, field);
+      } catch (error) {
+        // Real files hold damaged times such as '0.:07999'; one of them must
+        // not lose the whole file.
+        if (field.type !== FieldType.TIME || !(error instanceof RangeError)) throw error;
+        parsed = null;
+        instance.parseWarnings.push({
+          field: field.name,
+          value,
+          message: `Field ${field.name} holds an unreadable time ${JSON.stringify(value.trim())}`,
+          severity: ErrorSeverity.WARNING,
+        });
+      }
+      (instance as unknown as Record<string, unknown>)[field.name] = parsed;
     }
 
     return instance;
