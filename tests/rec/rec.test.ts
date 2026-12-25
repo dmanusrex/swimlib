@@ -46,7 +46,7 @@ describe('rec fixture', () => {
     const expectedCentury = String.fromCharCode(bytes[109]!, bytes[110]!);
     const yy = Number(String.fromCharCode(bytes[95]!, bytes[96]!));
     expect(first.recordCentury).toBe(expectedCentury);
-    expect(first.recordDate.year).toBe(Number(expectedCentury) * 100 + yy);
+    expect(first.recordDate?.year).toBe(Number(expectedCentury) * 100 + yy);
   });
 
   it('exposes full 80-char holder field', () => {
@@ -114,5 +114,69 @@ describe('rec record date/century serialization', () => {
     expect(row[13]).toBe(0x66); // f
     expect(row[14]).toBe(0xe9); // é
     expect(row[15]).toBe(0x99); // ™
+  });
+});
+
+describe('rec files from other Hy-Tek versions', () => {
+  /** Write text into a block of spaces, as Hy-Tek lays the file out. */
+  function block(parts: [number, string | number[]][]): Uint8Array {
+    const out = new Uint8Array(RECORD_SIZE).fill(0x20);
+    for (const [at, value] of parts) {
+      out.set(typeof value === 'string' ? new TextEncoder().encode(value) : value, at);
+    }
+    return out;
+  }
+  const TIME = [0x66, 0x66, 0x3c, 0x85]; // 23.55
+  const file = (header: string, record: [number, string | number[]][]): Uint8Array => {
+    const out = new Uint8Array(2 * RECORD_SIZE);
+    out.set(block([[0, header]]));
+    out.set(block([[0, '2150  1112I'], [11, 'Lake, Test'], ...record]), RECORD_SIZE);
+    return out;
+  };
+  const DATED: [number, string | number[]][] = [
+    [91, '010426'],
+    [97, TIME],
+    [108, 'A20'],
+  ];
+
+  it('separates the century from a Meet Manager set name', () => {
+    const bytes = file('REC   2122426 Y2026Lakeside Pool   20WIN-MM038.0Gh', DATED);
+    const { header, records } = parseRec(bytes);
+    expect(header.setName).toBe('Lakeside Pool');
+    expect(header.generationCentury).toBe('20');
+    expect(header.generationDate.year).toBe(2026);
+    expect(buildRec(header, records)).toEqual(bytes);
+  });
+
+  it('leaves an 18-character Team Manager set name whole', () => {
+    const bytes = file('REC   2122426 Y2026Club Records Set20WIN-TM028.0Fd', DATED);
+    const { header, records } = parseRec(bytes);
+    expect(header.setName).toBe('Club Records Set20');
+    expect(header.generationCentury).toBeUndefined();
+    expect(buildRec(header, records)).toEqual(bytes);
+  });
+
+  it('reads the file date in the stored century', () => {
+    const { header } = parseRec(file('REC   2042299 Y    Lakeside Pool   19', DATED));
+    expect(header.generationDate).toEqual({ year: 1999, month: 4, day: 22 });
+  });
+
+  it('accepts a record with a date but no century', () => {
+    const bytes = file('REC   2122299 Y2000 Lakeside', [
+      [91, '081598'],
+      [97, TIME],
+    ]);
+    const { header, records } = parseRec(bytes);
+    expect(header.generationDate.year).toBe(1999);
+    expect(records[0]!.recordDate).toEqual({ year: 1998, month: 8, day: 15 });
+    expect(buildRec(header, records)).toEqual(bytes);
+  });
+
+  it('accepts a record with no date and no time', () => {
+    const bytes = file('REC   2042299 Y    Lakeside Pool   19', [[97, [0, 0, 0, 0]]]);
+    const { header, records } = parseRec(bytes);
+    expect(records[0]!.recordDate).toBeNull();
+    expect(records[0]!.seconds).toBe(0);
+    expect(buildRec(header, records)).toEqual(bytes);
   });
 });

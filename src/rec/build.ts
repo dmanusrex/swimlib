@@ -11,6 +11,7 @@ import {
   HOLDER,
   MAGIC,
   RECORD_SIZE,
+  SET_NAME_CENTURY,
 } from './layout';
 import type { RecDataRecord, RecHeader, RecIndividualRecord, RecRelayRecord } from './types';
 import { defaultSetNameForCourse } from './types';
@@ -82,13 +83,28 @@ export function buildHeader(header: RecHeader): Uint8Array {
         chunk = windows1252Field(header.seasonTag, f.length, f.name);
         break;
       case 'setName':
-        chunk = windows1252Field(setName, f.length, f.name);
+        if (header.generationCentury === undefined) {
+          chunk = windows1252Field(setName, f.length, f.name);
+        } else {
+          const { nameLength, centuryLength } = SET_NAME_CENTURY;
+          chunk = new Uint8Array(f.length);
+          chunk.set(windows1252Field(setName, nameLength, f.name));
+          chunk.set(
+            exactWindows1252(header.generationCentury, centuryLength, 'generationCentury'),
+            nameLength,
+          );
+        }
         break;
       case 'softwareSignature':
         chunk = windows1252Field(header.softwareSignature, f.length, f.name);
         break;
       case 'trailingPad':
-        continue;
+        if (header.trailingPad === undefined) continue;
+        if (header.trailingPad.length !== f.length) {
+          throw new RecBuildError(`header trailingPad must be ${f.length} bytes`);
+        }
+        chunk = header.trailingPad;
+        break;
       default:
         throw new RecBuildError('unhandled header field');
     }
@@ -140,7 +156,10 @@ function buildHolderRaw(holderRaw: string): Uint8Array {
 export function buildDataRecord(record: RecDataRecord): Uint8Array {
   const out = new Uint8Array(RECORD_SIZE);
   out.fill(0x20);
-  const { mmddyy, century } = formatMmddyyWithCentury(record.recordDate);
+  const { mmddyy, century } =
+    record.recordDate === null
+      ? { mmddyy: ' '.repeat(6), century: '  ' }
+      : formatMmddyyWithCentury(record.recordDate);
   const resolvedLscCode = record.lscCode === '' ? DEFAULT_LSC_CODE : record.lscCode;
   const resolvedTimeType = record.timeType === '' ? DEFAULT_TIME_TYPE : record.timeType;
   const resolvedCentury = record.recordCentury === '' ? century : record.recordCentury;

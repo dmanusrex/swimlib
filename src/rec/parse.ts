@@ -1,4 +1,4 @@
-import { parseMmddyy, parseMmddyyWithCentury } from '../core/dates';
+import { parseMmddyy, parseMmddyyWithCentury, type CalendarDate } from '../core/dates';
 import { SwimLibParseError, type SwimLibWarning } from '../core/errors';
 import { decodeHytekTime } from '../core/hytek-timecodec';
 import { decodeWindows1252 } from '../core/windows1252';
@@ -9,6 +9,8 @@ import {
   HOLDER,
   MAGIC,
   RECORD_SIZE,
+  SET_NAME_CENTURY,
+  TEAM_MANAGER_SIGNATURE,
   TYPE_INDIVIDUAL,
   TYPE_RELAY,
 } from './layout';
@@ -18,6 +20,18 @@ export class RecParseError extends SwimLibParseError {}
 
 function sliceField(frame: Uint8Array, offset: number, length: number): Uint8Array {
   return frame.slice(offset, offset + length);
+}
+
+/** Unset times are spaces or have a zero exponent byte. */
+function parseTime(bytes: Uint8Array): number {
+  const unset = bytes[3] === 0x00 || bytes.every((b) => b === 0x20);
+  return unset ? 0 : decodeHytekTime(bytes);
+}
+
+/** Older files leave the century blank, and rows without a time have no date. */
+function parseRecordDate(text: string, century: string): CalendarDate | null {
+  if (text.trim() === '') return null;
+  return century.trim() === '' ? parseMmddyy(text) : parseMmddyyWithCentury(text, century);
 }
 
 function parseHeaderFrame(frame: Uint8Array): RecHeader {
@@ -41,20 +55,27 @@ function parseHeaderFrame(frame: Uint8Array): RecHeader {
     throw new RecParseError(`non-numeric record count ${JSON.stringify(recordCountRaw)}`);
   }
   const recordCount = Number(recordCountRaw);
-  const generationDate = parseMmddyy(decodeWindows1252(get('generationDate')));
+  const dateText = decodeWindows1252(get('generationDate'));
   const courseCode = decodeWindows1252(get('courseCode'));
   const seasonTag = decodeWindows1252(get('seasonTag'));
-  const setName = decodeWindows1252(get('setName')).replace(/\s+$/, '');
   const softwareSignature = decodeWindows1252(get('softwareSignature'));
 
-  return {
+  const nameField = decodeWindows1252(get('setName'));
+  const century = nameField.slice(SET_NAME_CENTURY.nameLength);
+  const hasCentury =
+    /^(19|20)$/.test(century) && !softwareSignature.startsWith(TEAM_MANAGER_SIGNATURE);
+
+  const header: RecHeader = {
     recordCount,
-    generationDate,
+    generationDate: hasCentury ? parseMmddyyWithCentury(dateText, century) : parseMmddyy(dateText),
     courseCode,
     seasonTag,
-    setName,
+    setName: (hasCentury ? nameField.slice(0, SET_NAME_CENTURY.nameLength) : nameField).trimEnd(),
     softwareSignature,
+    trailingPad: get('trailingPad'),
   };
+  if (hasCentury) header.generationCentury = century;
+  return header;
 }
 
 function parseDataFrame(frame: Uint8Array): RecDataRecord {
@@ -73,10 +94,10 @@ function parseDataFrame(frame: Uint8Array): RecDataRecord {
   const ageBand = decodeWindows1252(get('ageBand'));
   const holder = get('holder');
   const rawTimeBytes = new Uint8Array(get('timeBytes'));
-  const seconds = decodeHytekTime(rawTimeBytes);
+  const seconds = parseTime(rawTimeBytes);
   const dateText = decodeWindows1252(get('date'));
   const recordCentury = decodeWindows1252(get('recordCentury'));
-  const recordDate = parseMmddyyWithCentury(dateText, recordCentury);
+  const recordDate = parseRecordDate(dateText, recordCentury);
   const lscCode = decodeWindows1252(get('lscCode')) || DEFAULT_LSC_CODE;
   const clubCode = decodeWindows1252(get('clubCode'));
   const timeType = decodeWindows1252(get('timeType'));
