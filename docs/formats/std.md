@@ -16,7 +16,7 @@ const rebuilt: Uint8Array = buildStd(header, standards, 'st2');
 | Export                                | Role                                                          |
 | ------------------------------------- | ------------------------------------------------------------- |
 | `parseStd(input, format)`             | **`format` required:** `'st2'` or `'std'`. No auto-detection. |
-| `buildStd(header, standards, format)` | Returns exactly `standardBlockCount × blockSize` bytes.       |
+| `buildStd(header, standards, format)` | Returns one header block plus one block per standard.         |
 
 (`parseStdFile` / `buildStdFile` remain as deprecated aliases.)
 
@@ -24,20 +24,23 @@ const rebuilt: Uint8Array = buildStd(header, standards, 'st2');
 
 1. Caller supplies `format` (block size 320 vs 260).
 2. Read header frame; validate magic `STD`.
-3. `standardBlockCount` in the header is **authoritative** — read that many frames from offset 0.
-4. Bytes after `standardBlockCount × blockSize` (vendor trailing junk) are ignored
+3. Read `standardBlockCount` frames from offset 0. If another complete standard
+   block follows, the count left out the header: that block is read too and
+   `countExcludesHeader` is set.
+4. Bytes after the last frame (vendor trailing junk) are ignored
    with a `trailing-data-ignored` warning.
 5. Error if `input.length` is less than the logical size (truncated).
 
 ## Block sizes
 
-| Format | Block size | Labels | Active time entries per standard row                                |
-| ------ | ---------- | ------ | ------------------------------------------------------------------- |
-| ST2    | 320        | 12     | 72 (12 × 6 kinds)                                                   |
-| STD    | 260        | 8      | 48 (8 × 6 kinds); 240-byte times region includes padded extra slots |
+| Format | Block size | Labels | Time entries per standard row |
+| ------ | ---------- | ------ | ----------------------------- |
+| ST2    | 320        | 12     | 72 (12 × 6 kinds)             |
+| STD    | 260        | 10     | 60 (10 × 6 kinds)             |
 
-`standardBlockCount` includes the header frame (same convention as `.REC`
-`recordCount`).
+`standardBlockCount` includes the header frame in Meet Manager 8 exports (same
+convention as `.REC` `recordCount`). Most standards files that Hy-Tek supplies,
+such as `TUSS.STD`, count the standard blocks only.
 
 ## Time kinds (per label column)
 
@@ -55,21 +58,20 @@ Byte offset within the times region (kind-major):
 
 ## Header layout (ST2)
 
-| Field         | Offset | Length  | Notes                              |
-| ------------- | ------ | ------- | ---------------------------------- |
-| Magic         | 0      | 3       | `STD`                              |
-| Block count   | 3      | 4       | Numeric, zero-padded (e.g. `0011`) |
-| Created date  | 7      | 6       | `MMDDYY`                           |
-| Pad           | 13     | 7       | Spaces                             |
-| Labels        | 20     | 48      | 12 × 4 chars, right-justified      |
-| Year id + pad | 68     | 20 × 12 | Each: 4-char year + 16 spaces      |
-| Trailing pad  | 308    | 12      | Spaces                             |
+| Field         | Offset | Length  | Notes                            |
+| ------------- | ------ | ------- | -------------------------------- |
+| Magic         | 0      | 3       | `STD`                            |
+| Block count   | 3      | 4       | Right-justified, space-padded    |
+| Created date  | 7      | 6       | `MMDDYY`                         |
+| Pad           | 13     | 7       | Spaces                           |
+| Labels        | 20     | 48      | 12 × 4 chars, left-justified     |
+| Year and text | 68     | 20 × 12 | Each: 4-char year + 16-char text |
+| Trailing pad  | 308    | 12      | Spaces                           |
 
 ## Header layout (STD)
 
-Same through labels (32 bytes, 8 labels), then an **8-byte pad** at offset 52,
-then 8 year slots (20 bytes each) starting at offset 60, then a 40-byte
-trailing pad (total 260).
+The same, with 10 labels (40 bytes) at offset 20 and 10 year-and-text slots
+(20 bytes each) at offset 60. There is no trailing pad (total 260).
 
 ## Standard row layout
 
@@ -80,20 +82,21 @@ trailing pad (total 260).
 | Distance  | 2      | 4                     | Left-justified                                            |
 | Lower age | 6      | 2                     | Right-justified; `"  "` = under                           |
 | Upper age | 8      | 2                     | Right-justified; `"  "` = over                            |
-| Type      | 10     | 1                     | `I` / `R`                                                 |
+| Type      | 10     | 1                     | `I` / `R`; blank in some 1999 files                       |
 | Pad       | 11     | 9                     | Spaces                                                    |
 | Times     | 20     | 288 (ST2) / 240 (STD) | Modified float LE                                         |
 | Pad       | 308    | 12                    | ST2 only                                                  |
 
-Unset time slots are stored as all-spaces or all-null bytes; both decode
-to `0`. Building writes time bytes only when `seconds > 0`.
+Unset time slots are all spaces or have a zero exponent byte (the last of the
+four); both decode to `0`. Older files can leave stale bytes before that zero. Building writes time bytes only when `seconds > 0`.
 
 ## Round-trip guarantee
 
-Parsed standards keep `timesRegionRaw` (the full times bytes) and, for ST2,
-`blockTrailingPad`; the header keeps `headerTrailingPad`. When present, these
-raw regions are written back verbatim so a parse → build cycle is
-byte-identical.
+Parsed standards keep `timesRegionRaw` (the full times bytes), `padBeforeTimes`
+and, for ST2, `blockTrailingPad`. When present, these raw regions are written
+back verbatim. The header keeps `headerRaw`: header fields that still hold the
+value read are written back from it, and changed ones are formatted afresh. A
+parse → build cycle is byte-identical.
 
 ## Reference material
 

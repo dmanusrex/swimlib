@@ -9,14 +9,14 @@ export const ST2_BLOCK_SIZE = 320;
 export const STD_BLOCK_SIZE = 260;
 
 export const ST2_LABEL_COUNT = 12;
-export const STD_LABEL_COUNT = 8;
+export const STD_LABEL_COUNT = 10;
 
 export const TIME_KINDS_PER_LABEL = 6;
 export const ST2_TIME_ENTRY_COUNT = ST2_LABEL_COUNT * TIME_KINDS_PER_LABEL;
 export const STD_TIME_ENTRY_COUNT = STD_LABEL_COUNT * TIME_KINDS_PER_LABEL;
 
-/** Logical time slots in STD file (extra float slots are padding). */
-export const STD_TIME_SLOT_COUNT = 60;
+/** Time slots in an STD standard block; every slot belongs to a label. */
+export const STD_TIME_SLOT_COUNT = STD_TIME_ENTRY_COUNT;
 
 export type StdFormat = 'st2' | 'std';
 
@@ -51,9 +51,7 @@ const HEADER_PREFIX: readonly LayoutField[] = [
 
 const LABELS_OFFSET = 20;
 const LABELS_ST2_LENGTH = 48;
-const LABELS_STD_LENGTH = 32;
-const STD_PAD_AFTER_LABELS_OFFSET = 52;
-const STD_PAD_AFTER_LABELS_LENGTH = 8;
+const LABELS_STD_LENGTH = 40;
 const YEAR_SLOT_LENGTH = 4;
 const YEAR_PAD_LENGTH = 16;
 const YEAR_SLOT_STRIDE = YEAR_SLOT_LENGTH + YEAR_PAD_LENGTH;
@@ -61,11 +59,11 @@ const YEAR_SLOT_STRIDE = YEAR_SLOT_LENGTH + YEAR_PAD_LENGTH;
 const ST2_FIRST_YEAR_OFFSET = 68;
 const STD_FIRST_YEAR_OFFSET = 60;
 const ST2_YEAR_SLOT_COUNT = 12;
-const STD_YEAR_SLOT_COUNT = 8;
+const STD_YEAR_SLOT_COUNT = 10;
 const ST2_HEADER_TRAILING_PAD_OFFSET = 308;
 const ST2_HEADER_TRAILING_PAD_LENGTH = 12;
-const STD_HEADER_TRAILING_PAD_OFFSET = 220;
-const STD_HEADER_TRAILING_PAD_LENGTH = 40;
+const STD_HEADER_TRAILING_PAD_OFFSET = 260;
+const STD_HEADER_TRAILING_PAD_LENGTH = 0;
 
 export const HEADER_LAYOUT = {
   st2: {
@@ -87,7 +85,7 @@ export const HEADER_LAYOUT = {
     blockSize: STD_BLOCK_SIZE,
     labelCount: STD_LABEL_COUNT,
     labels: { offset: LABELS_OFFSET, length: LABELS_STD_LENGTH },
-    padAfterLabels: { offset: STD_PAD_AFTER_LABELS_OFFSET, length: STD_PAD_AFTER_LABELS_LENGTH },
+    padAfterLabels: null as { offset: number; length: number } | null,
     firstYearOffset: STD_FIRST_YEAR_OFFSET,
     yearSlotCount: STD_YEAR_SLOT_COUNT,
     yearSlotStride: YEAR_SLOT_STRIDE,

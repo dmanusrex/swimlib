@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { encodeHytekTime } from '../../src/core/hytek-timecodec';
 import {
   buildStd,
   parseStd,
@@ -127,8 +128,8 @@ describe('std STD programmatic', () => {
   const header: StdHeader = {
     standardBlockCount: 2,
     createdDate: { year: 2026, month: 1, day: 15 },
-    labels: ['BB01', 'BB02', 'BB03', 'BB04', 'BB05', 'BB06', 'BB07', 'BB08'],
-    yearIds: ['2026', '2026', '2026', '2026', '2026', '2026', '2026', '2026'],
+    labels: Array.from({ length: 10 }, (_, i) => `BB${String(i + 1).padStart(2, '0')}`),
+    yearIds: Array.from({ length: 10 }, () => '2026'),
   };
 
   const standard: StdStandard = {
@@ -138,7 +139,7 @@ describe('std STD programmatic', () => {
     lowerAge: '13',
     upperAge: '14',
     typeFlag: 'I',
-    times: emptyMatrix(8, 65.432),
+    times: emptyMatrix(10, 65.432),
   };
 
   it('builds and round-trips a minimal STD file', () => {
@@ -153,6 +154,92 @@ describe('std STD programmatic', () => {
 
     const rebuilt = buildStd(parsed.header, parsed.standards, 'std');
     expect(rebuilt).toEqual(built);
+  });
+});
+
+describe('std STD layout', () => {
+  /** Write text into a block of spaces, as Hy-Tek lays the file out. */
+  function block(parts: [number, string][]): Uint8Array {
+    const out = new Uint8Array(STD_BLOCK_SIZE).fill(0x20);
+    for (const [at, text] of parts) out.set(new TextEncoder().encode(text), at);
+    return out;
+  }
+
+  /** Ten labels, with the time for each kind and label unique to its slot. */
+  function stdFile(options: { count: number; events: number; flag?: string }): Uint8Array {
+    const header: [number, string][] = [
+      [0, `STD${String(options.count).padStart(4)}011526`],
+      ...Array.from({ length: 10 }, (_, i): [number, string] => [20 + 4 * i, `T${i + 1}`]),
+      ...Array.from({ length: 10 }, (_, i): [number, string] => [60 + 20 * i, `2026 Tag ${i + 1}`]),
+    ];
+    const blocks = [block(header)];
+    for (let e = 0; e < options.events; e++) {
+      const event = block([[0, `21${String(50 * (e + 1)).padEnd(4)}1112${options.flag ?? 'I'}`]]);
+      for (let slot = 0; slot < 60; slot++)
+        event.set(encodeHytekTime(slotTime(slot)), 20 + 4 * slot);
+      blocks.push(event);
+    }
+    const out = new Uint8Array(blocks.length * STD_BLOCK_SIZE);
+    blocks.forEach((b, i) => out.set(b, i * STD_BLOCK_SIZE));
+    return out;
+  }
+  const slotTime = (slot: number): number => 30 + slot;
+
+  it('reads ten labels, and ten times of each kind', () => {
+    const { header, standards } = parseStd(stdFile({ count: 2, events: 1 }), 'std');
+    expect(header.labels).toEqual(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10']);
+    expect(header.yearIds).toHaveLength(10);
+    TIME_KIND_ORDER.forEach((kind, k) => {
+      const expected = Array.from({ length: 10 }, (_, i) => slotTime(10 * k + i));
+      expect(standards[0]!.times[kind]).toEqual(expected);
+    });
+  });
+
+  it('keeps the text after each year', () => {
+    const { header } = parseStd(stdFile({ count: 2, events: 1 }), 'std');
+    expect(header.descriptions?.[0]).toBe('Tag 1');
+    expect(header.descriptions?.[9]).toBe('Tag 10');
+  });
+
+  it('reads every event when the count leaves out the header', () => {
+    const file = stdFile({ count: 3, events: 3 });
+    const { header, standards, warnings } = parseStd(file, 'std');
+    expect(header.countExcludesHeader).toBe(true);
+    expect(standards.map((s) => s.distance)).toEqual(['50', '100', '150']);
+    expect(warnings).toEqual([]);
+    expect(buildStd(header, standards, 'std')).toEqual(file);
+  });
+
+  it('round-trips a file byte for byte', () => {
+    const file = stdFile({ count: 3, events: 2 });
+    const { header, standards } = parseStd(file, 'std');
+    expect(buildStd(header, standards, 'std')).toEqual(file);
+  });
+
+  it('writes edited header fields over the original block', () => {
+    const { header, standards } = parseStd(stdFile({ count: 2, events: 1 }), 'std');
+    header.labels[1] = 'GOLD';
+    header.yearIds[1] = '2027';
+    header.descriptions![1] = 'Gold cut';
+    const again = parseStd(buildStd(header, standards, 'std'), 'std').header;
+    expect(again.labels.slice(0, 3)).toEqual(['T1', 'GOLD', 'T3']);
+    expect(again.yearIds[1]).toBe('2027');
+    expect(again.descriptions?.slice(0, 3)).toEqual(['Tag 1', 'Gold cut', 'Tag 3']);
+  });
+
+  it('accepts a blank type flag', () => {
+    const file = stdFile({ count: 2, events: 1, flag: ' ' });
+    const { header, standards } = parseStd(file, 'std');
+    expect(standards[0]!.typeFlag).toBe('');
+    expect(buildStd(header, standards, 'std')).toEqual(file);
+  });
+
+  it('reads a zero exponent as no time, whatever the other bytes hold', () => {
+    const file = stdFile({ count: 2, events: 1 });
+    file.set([0x24, 0x35, 0x1d, 0x00], STD_BLOCK_SIZE + 20);
+    const { header, standards } = parseStd(file, 'std');
+    expect(standards[0]!.times.scmDqt[0]).toBe(0);
+    expect(buildStd(header, standards, 'std')).toEqual(file);
   });
 });
 

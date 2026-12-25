@@ -44,9 +44,12 @@ function emptyTimeMatrix(labelCount: number): StdTimeMatrix {
   };
 }
 
-/** Hy-Tek often pads unset time words with spaces or null bytes. */
+/**
+ * Unset time words are spaces or have a zero exponent byte. Older files can
+ * leave stale significand bytes in front of that zero exponent.
+ */
 function isEmptyTimeBytes(bytes: Uint8Array): boolean {
-  return bytes.every((b) => b === 0x20) || bytes.every((b) => b === 0x00);
+  return bytes[3] === 0x00 || bytes.every((b) => b === 0x20);
 }
 
 function parseTimeMatrix(timesRegion: Uint8Array, labelCount: number): StdTimeMatrix {
@@ -62,7 +65,8 @@ function parseTimeMatrix(timesRegion: Uint8Array, labelCount: number): StdTimeMa
   return matrix;
 }
 
-function parseHeaderFrame(frame: Uint8Array, format: StdFormat): StdHeader {
+/** Decode a header block. Also used by the builder to spot unchanged fields. */
+export function parseHeaderFrame(frame: Uint8Array, format: StdFormat): StdHeader {
   const layout = HEADER_LAYOUT[format];
   if (frame.length !== layout.blockSize) {
     throw new StdParseError(`header frame must be ${layout.blockSize} bytes`);
@@ -94,21 +98,30 @@ function parseHeaderFrame(frame: Uint8Array, format: StdFormat): StdHeader {
   }
 
   const yearIds: string[] = [];
+  const descriptions: string[] = [];
   for (let i = 0; i < layout.yearSlotCount; i++) {
     const base = layout.firstYearOffset + i * layout.yearSlotStride;
     yearIds.push(parseAsciiField(frame, base, layout.yearId.length).trim());
+    descriptions.push(
+      parseAsciiField(frame, base + layout.yearId.length, layout.yearPad.length).trim(),
+    );
   }
 
-  const trailing = layout.trailingPad;
-  const headerTrailingPad = new Uint8Array(sliceField(frame, trailing.offset, trailing.length));
-
-  return {
+  const header: StdHeader = {
     standardBlockCount,
     createdDate,
     labels,
     yearIds,
-    headerTrailingPad,
+    descriptions,
+    headerRaw: new Uint8Array(frame),
   };
+
+  const trailing = layout.trailingPad;
+  if (trailing.length > 0) {
+    header.headerTrailingPad = new Uint8Array(sliceField(frame, trailing.offset, trailing.length));
+  }
+
+  return header;
 }
 
 function parseStandardFrame(frame: Uint8Array, format: StdFormat): StdStandard {
@@ -133,9 +146,10 @@ function parseStandardFrame(frame: Uint8Array, format: StdFormat): StdStandard {
   const upperAge = parseRightJustifiedAge(
     parseAsciiField(frame, upperAgeField.offset, upperAgeField.length),
   );
-  const typeFlag = parseAsciiField(frame, typeFlagField.offset, 1);
+  const typeFlag = parseAsciiField(frame, typeFlagField.offset, 1).trim();
+  const padField = getStandardPrefixField('padBeforeTimes');
 
-  if (typeFlag !== TYPE_INDIVIDUAL && typeFlag !== TYPE_RELAY) {
+  if (typeFlag !== TYPE_INDIVIDUAL && typeFlag !== TYPE_RELAY && typeFlag !== '') {
     throw new StdParseError(`unknown type flag ${JSON.stringify(typeFlag)}`);
   }
 
@@ -151,6 +165,7 @@ function parseStandardFrame(frame: Uint8Array, format: StdFormat): StdStandard {
     typeFlag,
     times,
     timesRegionRaw: new Uint8Array(timesRegion),
+    padBeforeTimes: new Uint8Array(sliceField(frame, padField.offset, padField.length)),
   };
 
   if (layout.trailingPad) {
@@ -160,6 +175,13 @@ function parseStandardFrame(frame: Uint8Array, format: StdFormat): StdStandard {
   }
 
   return standard;
+}
+
+/** True when a complete, plausible standard block starts at `offset`. */
+function hasStandardBlockAt(bytes: Uint8Array, offset: number, blockSize: number): boolean {
+  if (offset + blockSize > bytes.length) return false;
+  // Gender, stroke, 4-character distance, ages and type flag.
+  return /^[0-9][0-9][0-9]+ *$/.test(parseAsciiField(bytes, offset, 6));
 }
 
 export interface ParseStdResult {
@@ -179,23 +201,30 @@ export function parseStd(input: ArrayBuffer | Uint8Array, format: StdFormat): Pa
 
   const warnings: SwimLibWarning[] = [];
   const header = parseHeaderFrame(bytes.subarray(0, blockSize), format);
-  const logicalLength = header.standardBlockCount * blockSize;
+  // Many files from Hy-Tek count the standard blocks only, leaving one more
+  // block after the declared total.
+  const declaredLength = header.standardBlockCount * blockSize;
+  if (hasStandardBlockAt(bytes, declaredLength, blockSize)) {
+    header.countExcludesHeader = true;
+  }
+  const blockCount = header.standardBlockCount + (header.countExcludesHeader ? 1 : 0);
+  const logicalLength = blockCount * blockSize;
 
   if (bytes.length < logicalLength) {
     throw new StdParseError(
-      `truncated file: header declares ${header.standardBlockCount} blocks (${logicalLength} bytes) but input has ${bytes.length} bytes`,
+      `truncated file: header declares ${blockCount} blocks (${logicalLength} bytes) but input has ${bytes.length} bytes`,
     );
   }
   if (bytes.length > logicalLength) {
     warnings.push({
       code: 'trailing-data-ignored',
-      message: `${bytes.length - logicalLength} bytes beyond the declared ${header.standardBlockCount} blocks were ignored`,
+      message: `${bytes.length - logicalLength} bytes beyond the declared ${blockCount} blocks were ignored`,
     });
   }
 
   const fileBytes = bytes.subarray(0, logicalLength);
   const standards: StdStandard[] = [];
-  for (let i = 1; i < header.standardBlockCount; i++) {
+  for (let i = 1; i < blockCount; i++) {
     const off = i * blockSize;
     standards.push(parseStandardFrame(fileBytes.subarray(off, off + blockSize), format));
   }
