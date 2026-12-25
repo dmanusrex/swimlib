@@ -68,6 +68,34 @@ export const SexCode = {
 } as const;
 export type SexCode = (typeof SexCode)[keyof typeof SexCode];
 
+/** Sex codes for an event: those of a swimmer, and mixed. */
+export const EventCategoryCode = {
+  ...SexCode,
+  MIXED: 'X',
+} as const;
+export type EventCategoryCode = (typeof EventCategoryCode)[keyof typeof EventCategoryCode];
+
+/** Event type codes (E1/F1). Blank is a standard event. */
+export const EventTypeCode = {
+  TIME_TRIAL: 'T',
+  SWIM_OFF: 'S',
+  MULTI_CLASS: 'D',
+  OPEN_WATER: 'O',
+} as const;
+export type EventTypeCode = (typeof EventTypeCode)[keyof typeof EventTypeCode];
+
+/** Meet class codes in Meet Manager files (B2 `meetType`). */
+export const MeetClassCode = {
+  AGE_GROUP: '01',
+  SENIOR_OPEN: '02',
+  HIGH_SCHOOL: '03',
+  COLLEGE: '04',
+  YMCA: '05',
+  MASTERS: '06',
+  DISABLED: '07',
+} as const;
+export type MeetClassCode = (typeof MeetClassCode)[keyof typeof MeetClassCode];
+
 /** Event Sex codes (EVENT SEX Code 011). */
 export const EventSexCode = {
   MALE: 'M',
@@ -125,7 +153,9 @@ export const ResultStatusCode = {
   NO_SHOW: 'R',
   /** Scratch (swimmer not swimming in finals). */
   SCRATCH: 'S',
+  /** Paired CL2 files from Meet Manager give this swim as a no show (`NS`). */
   FALSE_START: 'F',
+  DID_NOT_FINISH: 'D',
 } as const;
 export type ResultStatusCode = (typeof ResultStatusCode)[keyof typeof ResultStatusCode];
 

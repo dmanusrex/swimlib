@@ -3,6 +3,10 @@ import { decodeWindows1252 } from '../core/windows1252';
 import { computeHy3Checksum } from './checksum';
 import { RECORD_LENGTH } from './config';
 import { HytekRecord } from './records/base';
+import { TeamCoachesRecord } from './records/team-coaches';
+import { CoachCertificationsRecord } from './records/coach-certifications';
+import { TeamAlternateNameRecord } from './records/team-alternate-name';
+import { SecondDqDescriptionRecord } from './records/second-dq-description';
 import { CustomFieldsRecord } from './records/custom-fields';
 import { DqDescriptionRecord } from './records/dq-description';
 import { EmergencyContactRecord } from './records/emergency-contact';
@@ -50,7 +54,10 @@ export const RECORD_TYPES = {
   C1: TeamRecord,
   C2: TeamAddressRecord,
   C3: TeamContactRecord,
+  C4: TeamCoachesRecord,
   C6: TeamStaffRecord,
+  C7: CoachCertificationsRecord,
+  C8: TeamAlternateNameRecord,
   D1: IndividualInfoRecord,
   D2: SwimmerAddressRecord,
   D3: SwimmerPhoneRecord,
@@ -73,6 +80,7 @@ export const RECORD_TYPES = {
   F3: RelayNameRecord,
   G1: SplitRecord,
   H1: DqDescriptionRecord,
+  H2: SecondDqDescriptionRecord,
 } as const;
 
 export type Hy3RecordType = keyof typeof RECORD_TYPES;
@@ -121,6 +129,10 @@ export interface Hy3File {
     relayNames: RelayNameRecord[];
     splits: SplitRecord[];
     dqDescriptions: DqDescriptionRecord[];
+    teamCoaches: TeamCoachesRecord[];
+    coachCertifications: CoachCertificationsRecord[];
+    teamAlternateNames: TeamAlternateNameRecord[];
+    secondDqDescriptions: SecondDqDescriptionRecord[];
   };
   warnings: SwimLibWarning[];
 }
@@ -130,7 +142,7 @@ export interface Hy3File {
  *
  * Accepts a string or Windows-1252 encoded bytes. Lines shorter than 130
  * characters are padded with spaces before processing. Unknown record types
- * are collected as warnings; checksum mismatches are handled according to
+ * and unreadable times are collected as warnings; checksum mismatches are handled according to
  * the `checksum` option (default 'warn').
  */
 export function parseHy3(input: string | Uint8Array, options: Hy3ParseOptions = {}): Hy3File {
@@ -169,6 +181,10 @@ export function parseHy3(input: string | Uint8Array, options: Hy3ParseOptions = 
       relayNames: [],
       splits: [],
       dqDescriptions: [],
+      teamCoaches: [],
+      coachCertifications: [],
+      teamAlternateNames: [],
+      secondDqDescriptions: [],
     },
     warnings: [],
   };
@@ -208,6 +224,10 @@ export function parseHy3(input: string | Uint8Array, options: Hy3ParseOptions = 
       line,
     );
 
+    for (const { message } of record.getParseWarnings()) {
+      file.warnings.push({ code: 'invalid-time', message, line: lineNo });
+    }
+
     file.records.push(record);
     if (record instanceof FileDescription) file.byType.fileDescriptions.push(record);
     else if (record instanceof MeetRecord) file.byType.meets.push(record);
@@ -240,6 +260,12 @@ export function parseHy3(input: string | Uint8Array, options: Hy3ParseOptions = 
     else if (record instanceof RelayNameRecord) file.byType.relayNames.push(record);
     else if (record instanceof SplitRecord) file.byType.splits.push(record);
     else if (record instanceof DqDescriptionRecord) file.byType.dqDescriptions.push(record);
+    else if (record instanceof TeamCoachesRecord) file.byType.teamCoaches.push(record);
+    else if (record instanceof CoachCertificationsRecord)
+      file.byType.coachCertifications.push(record);
+    else if (record instanceof TeamAlternateNameRecord) file.byType.teamAlternateNames.push(record);
+    else if (record instanceof SecondDqDescriptionRecord)
+      file.byType.secondDqDescriptions.push(record);
   }
 
   if (file.records.length === 0) {

@@ -10,7 +10,7 @@
  */
 import { SwimTime } from '../../core/swimtime';
 import { FieldRequirement, FieldType, type FieldDefinition } from '../fields';
-import { CourseStatusCode, StrokeCode } from '../codes';
+import { CourseStatusCode, EventTypeCode, StrokeCode } from '../codes';
 import { CHECKSUM_FIELD, HytekRecord, stringifyFieldValue } from './base';
 
 export class RelayTeamRecord extends HytekRecord {
@@ -32,6 +32,7 @@ export class RelayTeamRecord extends HytekRecord {
       requirement: FieldRequirement.MANDATORY,
     },
     {
+      // Meet Manager writes the relay's age here (0 when it does not apply).
       name: 'relayId',
       start: 9,
       length: 4,
@@ -169,6 +170,55 @@ export class RelayTeamRecord extends HytekRecord {
       requirement: FieldRequirement.OPTIONAL,
       codeType: CourseStatusCode,
     },
+    {
+      // Last character of the event number; see fullEventNumber.
+      name: 'eventNumberSuffix',
+      start: 42,
+      length: 1,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // 'Y' or 'N' in Meet Manager files.
+      name: 'scratched',
+      start: 80,
+      length: 1,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // 'Y' or 'N' in Meet Manager files.
+      name: 'alternate',
+      start: 81,
+      length: 1,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // 'X' on an exhibition entry.
+      name: 'exhibitionFlag',
+      start: 84,
+      length: 1,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // Blank for a standard event.
+      name: 'eventType',
+      start: 96,
+      length: 1,
+      type: FieldType.CODE,
+      requirement: FieldRequirement.OPTIONAL,
+      codeType: EventTypeCode,
+    },
+    {
+      // 'Y' or 'N' in Meet Manager files.
+      name: 'bonus',
+      start: 97,
+      length: 1,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
     CHECKSUM_FIELD,
   ];
 
@@ -192,6 +242,12 @@ export class RelayTeamRecord extends HytekRecord {
   conversionSeedCourse2?: CourseStatusCode;
   seedTime2?: SwimTime;
   seedCourse2?: CourseStatusCode;
+  eventNumberSuffix?: string;
+  scratched?: string;
+  alternate?: string;
+  exhibitionFlag?: string;
+  eventType?: EventTypeCode;
+  bonus?: string;
   checksum?: string;
 
   constructor(data?: Partial<RelayTeamRecord>) {
@@ -199,6 +255,15 @@ export class RelayTeamRecord extends HytekRecord {
     if (data) {
       Object.assign(this, data);
     }
+  }
+
+  /**
+   * The event number across all four columns. Meet Manager results put the
+   * letter of a split event in the fourth (`12B`), and merge files right-align
+   * the number over all four, so `eventNumber` alone can be cut short.
+   */
+  get fullEventNumber(): string {
+    return `${this.eventNumber ?? ''}${this.eventNumberSuffix ?? ''}`;
   }
 
   protected formatFieldValue(value: unknown, field: FieldDefinition): string {

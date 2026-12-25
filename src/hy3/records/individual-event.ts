@@ -11,7 +11,7 @@
  */
 import { SwimTime } from '../../core/swimtime';
 import { FieldRequirement, FieldType, type FieldDefinition } from '../fields';
-import { CourseStatusCode, SexCode, StrokeCode } from '../codes';
+import { CourseStatusCode, EventCategoryCode, EventTypeCode, SexCode, StrokeCode } from '../codes';
 import { CHECKSUM_FIELD, HytekRecord } from './base';
 
 export class IndividualEventRecord extends HytekRecord {
@@ -47,7 +47,7 @@ export class IndividualEventRecord extends HytekRecord {
       length: 1,
       type: FieldType.CODE,
       requirement: FieldRequirement.OPTIONAL,
-      codeType: SexCode,
+      codeType: EventCategoryCode,
     },
     {
       name: 'gender2',
@@ -55,7 +55,7 @@ export class IndividualEventRecord extends HytekRecord {
       length: 1,
       type: FieldType.CODE,
       requirement: FieldRequirement.OPTIONAL,
-      codeType: SexCode,
+      codeType: EventCategoryCode,
     },
     {
       name: 'distance',
@@ -107,12 +107,13 @@ export class IndividualEventRecord extends HytekRecord {
     },
     {
       // 0-based [41]: 'L' on long-course events in TM8 results exports.
+      // Meet Manager files hold the last character of the event number here;
+      // see fullEventNumber.
       name: 'eventCourse',
       start: 42,
       length: 1,
-      type: FieldType.CODE,
+      type: FieldType.ALPHA,
       requirement: FieldRequirement.OPTIONAL,
-      codeType: CourseStatusCode,
     },
     {
       name: 'conversionSeedTime1',
@@ -206,21 +207,62 @@ export class IndividualEventRecord extends HytekRecord {
       type: FieldType.ALPHA,
       requirement: FieldRequirement.OPTIONAL,
     },
+    {
+      // 'Y' or 'N' in Meet Manager files.
+      name: 'scratched',
+      start: 80,
+      length: 1,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // 'Y' or 'N' in Meet Manager files.
+      name: 'alternate',
+      start: 81,
+      length: 1,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // 'X' on an exhibition entry.
+      name: 'exhibitionFlag',
+      start: 84,
+      length: 1,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
+    {
+      // Blank for a standard event.
+      name: 'eventType',
+      start: 96,
+      length: 1,
+      type: FieldType.CODE,
+      requirement: FieldRequirement.OPTIONAL,
+      codeType: EventTypeCode,
+    },
+    {
+      // 'Y' or 'N' in Meet Manager files.
+      name: 'bonus',
+      start: 97,
+      length: 1,
+      type: FieldType.ALPHA,
+      requirement: FieldRequirement.OPTIONAL,
+    },
     CHECKSUM_FIELD,
   ];
 
   swimmerGender?: SexCode;
   swimmerId!: string;
   swimmerAbbr!: string;
-  gender1?: SexCode;
-  gender2?: SexCode;
+  gender1?: EventCategoryCode;
+  gender2?: EventCategoryCode;
   distance!: string;
   stroke!: StrokeCode;
   ageLower?: string;
   ageUpper?: string;
   eventFee?: string;
   eventNumber?: string;
-  eventCourse?: CourseStatusCode;
+  eventCourse?: string;
   conversionSeedTime1?: SwimTime;
   conversionSeedCourse1?: CourseStatusCode;
   seedTime1?: SwimTime;
@@ -233,6 +275,11 @@ export class IndividualEventRecord extends HytekRecord {
   age2?: number;
   flag91?: string;
   flag94?: string;
+  scratched?: string;
+  alternate?: string;
+  exhibitionFlag?: string;
+  eventType?: EventTypeCode;
+  bonus?: string;
   checksum?: string;
 
   constructor(data?: Partial<IndividualEventRecord>) {
@@ -240,6 +287,15 @@ export class IndividualEventRecord extends HytekRecord {
     if (data) {
       Object.assign(this, data);
     }
+  }
+
+  /**
+   * The event number across all four columns. Meet Manager results put the
+   * letter of a split event in the fourth (`12B`), and merge files right-align
+   * the number over all four, so `eventNumber` alone can be cut short.
+   */
+  get fullEventNumber(): string {
+    return `${this.eventNumber ?? ''}${this.eventCourse ?? ''}`;
   }
 
   protected formatFieldValue(value: unknown, field: FieldDefinition): string {

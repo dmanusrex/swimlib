@@ -50,4 +50,8 @@ export { RelayResultRecord } from './records/relay-result';
 export { RelayNameRecord } from './records/relay-name';
 export { SplitRecord } from './records/split';
 export { DqDescriptionRecord } from './records/dq-description';
+export { TeamCoachesRecord } from './records/team-coaches';
+export { CoachCertificationsRecord } from './records/coach-certifications';
+export { TeamAlternateNameRecord } from './records/team-alternate-name';
+export { SecondDqDescriptionRecord } from './records/second-dq-description';
 export { SwimTime } from '../core/swimtime';
