@@ -10,6 +10,7 @@ export {
   type SdifRecordType,
 } from './parse';
 export { buildSdif, SdifBuildError, type SdifBuildOptions } from './build';
+export { computeCl2Checksum } from './checksum';
 export { RECORD_LENGTH, RECORD_SEP, FIELD_PADDING } from './config';
 export {
   FieldType,

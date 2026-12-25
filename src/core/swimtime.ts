@@ -11,7 +11,8 @@ const TIME_CODES = new Set<string>(Object.values(TimeCode));
 export class SwimTime {
   // Seconds may exceed two digits: Hy-Tek HY3 writes times over a minute as
   // raw seconds (e.g. '138.08' = 2:18.08) rather than MM:SS.
-  private static readonly TIME_REGEX = /^(?:(\d{1,2}):)?(\d{1,4})\.(\d{2})$/;
+  // Some SD3 files leave the minutes blank before the colon (':53.12').
+  private static readonly TIME_REGEX = /^(?:(\d{0,2}):)?(\d{1,4})\.(\d{2})$/;
   private static readonly HUNDREDTHS_REGEX = /^\d+$/;
 
   private hundredths: number | null = null;

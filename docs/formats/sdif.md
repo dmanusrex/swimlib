@@ -80,12 +80,33 @@ absent. `parseCl2` / `{ cl2: true }` turns off both M1 and M2 checks and
 accepts such records without validation errors or warnings. **Writing CL2
 is not supported**
 
+### CL2 checksum
+
+Each CL2 line ends with a two-letter mark (columns 157–158) and a two-digit
+checksum (159–160) over the first 156 columns:
+
+1. `sum` = the Windows-1252 bytes of columns 1–156, added up.
+2. `checkVal = floor(sum / 19) + 211`.
+3. The checksum is the **last two digits of `checkVal`, reversed**
+   (e.g. `624` → `'24'` → `'42'`).
+
+`parseCl2` verifies it and reports `checksum-mismatch` warnings. Pass
+`{ checksum: 'error' }` to throw instead, or `'ignore'` to skip the check. Lines
+without a checksum are accepted as they are. `computeCl2Checksum` is exported.
+
+The method was published in the
+[rec.sport.swimming newsgroup](https://rec.sport.swimming.narkive.com/y9WjLwDk/hy-tek-cl2-and-hy3-checksum-algorithms)
+in 2010.
+
 ## Times
 
 Time fields parse into the `SwimTime` class (`swimlib/core`), which holds
 either a duration in hundredths of a second or a special code: `NT` (no
 time), `DQ`, `SCR` (scratch), `NS` (no show), `FS` (false start), `DNF`.
 Formatting is right-justified in 8 characters (e.g. `' 1:05.32'`).
+
+A time that cannot be read (real files hold values such as `0.:07999`) leaves the
+field empty and adds an `invalid-time` warning, or throws with `strict: true`.
 
 ## Code tables
 

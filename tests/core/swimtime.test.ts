@@ -52,3 +52,9 @@ describe('SwimTime', () => {
     ).toThrow(RangeError);
   });
 });
+
+describe('SwimTime with blank minutes', () => {
+  it('reads the seconds after the colon', () => {
+    expect(SwimTime.fromString('  :53.12').getHundredths()).toBe(5312);
+  });
+});

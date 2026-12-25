@@ -1,5 +1,6 @@
 import { SwimLibParseError, type SwimLibWarning } from '../core/errors';
 import { decodeWindows1252 } from '../core/windows1252';
+import { computeCl2Checksum, storedCl2Checksum } from './checksum';
 import { type ValidationOptions } from './fields';
 import { SdifRecord } from './records/base';
 import { FileDescription } from './records/file';
@@ -44,6 +45,12 @@ export interface SdifParseOptions extends ValidationOptions {
    * SdifParseError instead of being collected as warnings.
    */
   strict?: boolean;
+  /**
+   * CL2 only: how to treat lines whose stored checksum does not match the
+   * recomputed value. Collect a warning (default), throw SdifParseError, or
+   * skip verification. Lines without a checksum are never reported.
+   */
+  checksum?: 'error' | 'warn' | 'ignore';
 }
 
 /** A parsed SDIF file, grouped for convenient access. */
@@ -78,6 +85,7 @@ export interface SdifFile {
  */
 export function parseSdif(input: string | Uint8Array, options: SdifParseOptions = {}): SdifFile {
   const content = typeof input === 'string' ? input : decodeWindows1252(input);
+  const checksumMode = options.checksum ?? 'warn';
 
   const file: SdifFile = {
     records: [],
@@ -105,6 +113,19 @@ export function parseSdif(input: string | Uint8Array, options: SdifParseOptions 
     if (line.trim() === '') continue;
 
     const lineNo = i + 1;
+
+    if (options.cl2 && checksumMode !== 'ignore') {
+      const stored = storedCl2Checksum(line);
+      const computed = stored === undefined ? undefined : computeCl2Checksum(line);
+      if (stored !== computed) {
+        const message = `checksum mismatch: stored ${JSON.stringify(stored)}, computed ${JSON.stringify(computed)}`;
+        if (checksumMode === 'error') {
+          throw new SdifParseError(`line ${lineNo}: ${message}`);
+        }
+        file.warnings.push({ code: 'checksum-mismatch', message, line: lineNo });
+      }
+    }
+
     const type = line.substring(0, 2) as SdifRecordType;
     const Model = RECORD_TYPES[type];
     if (!Model) {
@@ -122,6 +143,12 @@ export function parseSdif(input: string | Uint8Array, options: SdifParseOptions 
     const record = (Model as unknown as { fromRecord(record: string): SdifRecord }).fromRecord(
       line,
     );
+    for (const { message } of record.getParseWarnings()) {
+      if (options.strict) {
+        throw new SdifParseError(`line ${lineNo}: ${message}`);
+      }
+      file.warnings.push({ code: 'invalid-time', message, line: lineNo });
+    }
     const result = record.validate(options);
     if (!result.isValid) {
       const detail = result.errors.map((e) => e.message).join('; ');
@@ -169,7 +196,7 @@ export function parseSdif(input: string | Uint8Array, options: SdifParseOptions 
  * Parse a Hy-Tek CL2 file (the precursor to SD3). Equivalent to
  * `parseSdif(input, { cl2: true })` — CL2 files predate SDIF v3 and may
  * omit fields at either mandatory level (M1 and M2), so both checks are
- * turned off.
+ * turned off. Line checksums are verified according to the `checksum` option.
  */
 export function parseCl2(
   input: string | Uint8Array,
